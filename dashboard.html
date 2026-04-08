@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ALPHA TERMINAL | USTEC Institutional Core</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- TradingView Lightweight Charts (Fixed Version) -->
+    <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+    <!-- Three.js -->
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.164.1/build/three.module.js"
+      }
+    }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=JetBrains+Mono:wght@400;700&display=swap');
+        
+        body { margin: 0; background: #010409; color: #ffffff; font-family: 'Inter', sans-serif; overflow: hidden; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        
+        .glass { 
+            background: rgba(13, 17, 23, 0.7); 
+            backdrop-filter: blur(8px); 
+            border: 1px solid rgba(255, 255, 255, 0.05); 
+        }
+        
+        .text-accent { color: #00e5ff; }
+        .bg-accent { background-color: #00e5ff; }
+        .border-accent { border-color: #00e5ff; }
+        
+        /* Layout Grid */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 320px 1fr 340px;
+            grid-template-rows: 64px 1fr 48px;
+            height: 100vh;
+        }
+
+        #chart-container { width: 100%; height: 100%; }
+        #canvas-bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; opacity: 0.3; }
+
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+        .status-online { background: #00ff88; box-shadow: 0 0 8px #00ff88; }
+        .status-offline { background: #ff4444; }
+        .status-paused { background: #ffaa00; }
+
+        .btn-manual { 
+            transition: all 0.2s; 
+            border: 1px solid rgba(255,255,255,0.1);
+            text-transform: uppercase;
+            font-weight: 800;
+            letter-spacing: 0.1em;
+        }
+        .btn-manual:hover { background: rgba(255,255,255,0.05); transform: translateY(-1px); }
+        .btn-manual:active { transform: translateY(0); }
+    </style>
+</head>
+<body>
+    <div id="canvas-bg"></div>
+
+    <div class="dashboard-grid">
+        <!-- HEADER -->
+        <div class="col-span-3 glass border-b border-white/5 flex items-center justify-between px-6">
+            <div class="flex items-center gap-4">
+                <div class="flex flex-col">
+                    <span class="text-xs font-bold tracking-[0.2em] text-gray-500 uppercase">Institutional Alpha</span>
+                    <h1 class="text-xl font-extrabold tracking-tighter">USTEC <span class="text-accent">TERMINAL</span></h1>
+                </div>
+                <div class="h-8 w-[1px] bg-white/10 mx-2"></div>
+                <div class="flex items-center text-sm font-mono">
+                    <span id="conn-status" class="status-dot status-offline"></span>
+                    <span id="status-text" class="text-gray-400 font-bold uppercase tracking-widest text-[10px]">NC-LINK: OFFLINE</span>
+                </div>
+            </div>
+            <div class="flex gap-4 items-center">
+                <div class="flex flex-col items-end font-mono">
+                    <span class="text-[9px] text-gray-500 uppercase">System Time</span>
+                    <span id="clock" class="text-gray-300 text-sm italic">--:--:--</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- LEFT SIDEBAR: TELEMETRY & CONTROLS -->
+        <div class="glass border-r border-white/5 p-4 flex flex-col gap-4 overflow-y-auto">
+            <!-- BOT STATUS -->
+            <div class="bg-white/5 rounded-lg p-3 border border-white/5">
+                <span class="text-[10px] font-bold text-gray-500 uppercase">Engine Status</span>
+                <div id="mode-label" class="text-lg font-bold mt-1 tracking-tight">INITIALIZING</div>
+            </div>
+
+            <!-- MANUAL EXECUTION Panel -->
+            <div class="glass rounded-xl p-4 border border-white/5 flex flex-col gap-3">
+                <span class="text-[10px] font-bold text-accent uppercase tracking-widest">Manual Execution</span>
+                <button id="btn-buy" class="btn-manual w-full py-3 rounded-lg border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/10 flex flex-col items-center">
+                    <span class="text-xs">Market Order</span>
+                    <span class="text-lg">BUY USTEC</span>
+                </button>
+                <button id="btn-close" class="btn-manual w-full py-3 rounded-lg border-rose-500/30 text-rose-500 hover:bg-rose-500/10 flex flex-col items-center">
+                    <span class="text-xs">Emergency</span>
+                    <span class="text-lg">EXIT ALL</span>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <div class="bg-white/5 rounded-lg p-3 border border-white/5">
+                    <span class="text-[10px] font-bold text-gray-500 uppercase">Trend Score</span>
+                    <div id="trend-val" class="text-xl font-mono font-bold">--</div>
+                </div>
+                <div class="bg-white/10 rounded-lg p-3 border border-accent/20">
+                    <span class="text-[10px] font-bold text-accent uppercase">Confidence</span>
+                    <div id="conf-val" class="text-xl font-mono font-bold">--%</div>
+                </div>
+            </div>
+
+            <div class="glass rounded-lg p-4 border border-white/5">
+                <span class="text-[10px] font-bold text-gray-500 uppercase">Institutional Flux (VSA)</span>
+                <div class="flex justify-between items-center mt-2">
+                    <div id="vsa-signal" class="text-xl font-black text-gray-500 italic uppercase">---</div>
+                    <div id="vsa-rv" class="text-xs font-mono text-gray-400">RV: --</div>
+                </div>
+            </div>
+
+            <!-- Trade History Section -->
+            <div class="flex-1 flex flex-col min-h-0">
+                <span class="text-[10px] font-bold text-gray-500 uppercase mb-2">Trade History</span>
+                <div id="history-list" class="flex-1 overflow-y-auto space-y-2 pr-2 text-[10px] font-mono">
+                    <div class="text-gray-600 italic">No history data...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CENTER: LIVE CHARTING -->
+        <div class="relative overflow-hidden bg-[#0a0c10]">
+            <div id="chart-container"></div>
+            <!-- News Overlay -->
+            <div id="news-overlay" class="hidden absolute inset-0 bg-black/80 backdrop-blur-xl flex flex-col items-center justify-center z-50">
+                <div class="w-24 h-24 border-4 border-orange-500/20 border-t-orange-500 rounded-full animate-spin mb-6"></div>
+                <div class="text-orange-500 text-5xl font-black mb-2 tracking-tighter">BLACKOUT</div>
+                <div id="news-name" class="text-white text-lg font-bold uppercase tracking-[0.3em]">HIGH IMPACT EVENT</div>
+                <div id="news-counter" class="text-gray-500 font-mono mt-4 text-sm tracking-widest animate-pulse">RESUMING IN -- MIN</div>
+            </div>
+        </div>
+
+        <!-- RIGHT SIDEBAR: ORDERS & CONSOLE -->
+        <div class="glass border-l border-white/5 flex flex-col">
+            <div class="p-4 border-b border-white/5">
+                <span class="text-[10px] font-bold text-gray-500 uppercase mb-2 block">Live Console</span>
+                <div id="console" class="h-48 overflow-y-auto font-mono text-[9px] text-gray-500 space-y-1">
+                    <div>[SYSTEM] KERNEL INITIALIZED</div>
+                </div>
+            </div>
+            
+            <div class="p-4 flex-1 flex flex-col">
+                <span class="text-[10px] font-bold text-gray-500 uppercase mb-3 block">Live Position</span>
+                <div id="active-trade-ui" class="flex-1 flex flex-col items-center justify-center italic text-gray-700 text-xs gap-4">
+                    <div class="opacity-30">NO ACTIVE EXPOSURE</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- FOOTER: COMMAND LINE -->
+        <div class="col-span-3 glass border-t border-white/5 flex items-center px-4 gap-6">
+            <div class="flex items-center gap-3">
+                <span id="price" class="text-xl font-black font-mono tracking-tighter text-emerald-400">---.---</span>
+                <span id="spread-box" class="text-[10px] font-mono text-gray-500 bg-white/5 px-2 py-0.5 rounded border border-white/5">SPD: --</span>
+            </div>
+            <div class="flex-1 flex items-center h-full group">
+                <span class="text-accent font-black mr-3 text-sm italic tracking-tighter">></span>
+                <input type="text" id="cmd-input" placeholder="Type ALPHA command (e.g. stop, help)..." 
+                       class="bg-transparent border-none outline-none text-xs font-mono w-full text-white placeholder-gray-800">
+            </div>
+            <div class="flex items-center gap-2">
+                <div id="vsa-dot" class="w-2 h-2 rounded-full border border-white/10"></div>
+                <span class="text-[10px] text-gray-600 font-bold uppercase tracking-widest">Link Active</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div id="modal" class="hidden fixed inset-0 bg-black/90 z-[100] flex items-center justify-center p-6">
+        <div class="glass p-8 rounded-2xl border-white/10 max-w-sm w-full text-center">
+            <h2 id="modal-title" class="text-2xl font-black mb-2">CONFIRM ACTION</h2>
+            <p id="modal-text" class="text-gray-400 text-sm mb-8 italic">Are you sure you want to proceed with this manual order?</p>
+            <div class="flex flex-col gap-3">
+                <button id="modal-confirm" class="bg-accent text-black font-black py-3 rounded-lg hover:brightness-110">AUTHORIZE</button>
+                <button id="modal-cancel" class="text-gray-500 text-sm font-bold uppercase tracking-widest hover:text-white mt-2">CANCEL</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        // --- 1. THE ORBIS CORE (Professional Background) ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('canvas-bg').appendChild(renderer.domElement);
+
+        const orbGeometry = new THREE.SphereGeometry(3, 128, 128);
+        const orbMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0x00e5ff,
+            transmission: 1,
+            thickness: 1.5,
+            roughness: 0.1,
+            metalness: 0,
+            transparent: true,
+            opacity: 0.6
+        });
+        const orb = new THREE.Mesh(orbGeometry, orbMaterial);
+        scene.add(orb);
+        
+        const light = new THREE.PointLight(0x00e5ff, 100);
+        light.position.set(10, 10, 10);
+        scene.add(light);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.1));
+        camera.position.z = 10;
+
+        function updateOrbVisuals(conf, status) {
+            let targetColor = 0x00e5ff;
+            if (status === 'NEWS_BLACKOUT') targetColor = 0xffaa00;
+            if (status === 'REMOTE_PAUSE') targetColor = 0x666666;
+            orbMaterial.color.setHex(targetColor);
+            
+            const s = 1 + (conf / 300);
+            orb.scale.lerp(new THREE.Vector3(s, s, s), 0.05);
+        }
+
+        function animateBg() {
+            requestAnimationFrame(animateBg);
+            orb.rotation.y += 0.001;
+            orb.rotation.x += 0.0005;
+            renderer.render(scene, camera);
+        }
+        animateBg();
+
+        // --- 2. TRADINGVIEW CHART ---
+        const chart = LightweightCharts.createChart(document.getElementById('chart-container'), {
+            layout: { background: { color: 'transparent' }, textColor: '#444' },
+            grid: { vertLines: { color: 'rgba(255,255,255,0.01)' }, horzLines: { color: 'rgba(255,255,255,0.01)' } },
+            crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+            timeScale: { borderColor: 'rgba(255,255,255,0.05)', timeVisible: true }
+        });
+        const lineSeries = chart.addLineSeries({ 
+            color: '#00e5ff', 
+            lineWidth: 2,
+            priceFormat: { type: 'price', precision: 3, minMove: 0.001 }
+        });
+
+        // --- 3. LOGIC & COMMANDS ---
+        const ws = new WebSocket(`ws://${location.host}/ws`);
+        const modal = document.getElementById('modal');
+        let pendingCommand = null;
+
+        function showModal(title, text, cmd) {
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-text').innerText = text;
+            pendingCommand = cmd;
+            modal.classList.remove('hidden');
+        }
+
+        document.getElementById('modal-cancel').onclick = () => { modal.classList.add('hidden'); pendingCommand = null; };
+        document.getElementById('modal-confirm').onclick = () => {
+            if (pendingCommand) ws.send(JSON.stringify({ command: pendingCommand }));
+            modal.classList.add('hidden');
+            addLog(`>>> COMMAND AUTHORIZED: ${pendingCommand}`);
+        };
+
+        document.getElementById('btn-buy').onclick = () => showModal("MARKET BUY", "Confirm immediate Institutional BUY order @ Market Price?", "BUY");
+        document.getElementById('btn-close').onclick = () => showModal("EXIT POSITIONS", "Authorize emergency protocol to close ALL active bot exposure?", "CLOSE_ALL");
+
+        const cmdInput = document.getElementById('cmd-input');
+        cmdInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                const val = cmdInput.value.toLowerCase();
+                if (val === 'start') ws.send(JSON.stringify({ command: 'START' }));
+                if (val === 'stop') ws.send(JSON.stringify({ command: 'STOP' }));
+                cmdInput.value = '';
+            }
+        });
+
+        ws.onopen = () => {
+            document.getElementById('conn-status').className = 'status-dot status-online';
+            document.getElementById('status-text').innerText = 'NC-LINK: STABLE';
+            document.getElementById('status-text').className = 'text-accent font-bold uppercase tracking-widest text-[10px]';
+        };
+
+        ws.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            updateDashboard(data);
+        };
+
+        function updateDashboard(data) {
+            // Price & Status
+            document.getElementById('price').innerText = data.current_price.toFixed(3);
+            document.getElementById('trend-val').innerText = data.trend_score;
+            document.getElementById('trend-val').className = `text-xl font-mono font-bold ${data.trend_score > 0 ? 'text-emerald-500' : 'text-rose-500'}`;
+            document.getElementById('conf-val').innerText = `${Math.round(data.confidence_score)}%`;
+            document.getElementById('mode-label').innerText = data.bot_status;
+            document.getElementById('spread-box').innerText = `SPD: ${data.spread.toFixed(1)}`;
+            
+            const vsa = data.vsa || { signal: 'NEUTRAL', rv: 0 };
+            document.getElementById('vsa-signal').innerText = vsa.signal;
+            document.getElementById('vsa-signal').className = `text-xl font-black italic uppercase ${vsa.signal === 'NEUTRAL' ? 'text-gray-500' : 'text-accent'}`;
+            document.getElementById('vsa-rv').innerText = `RV: ${vsa.rv}`;
+            document.getElementById('vsa-dot').style.background = vsa.signal === 'NEUTRAL' ? '#333' : '#00e5ff' ;
+
+            // Chart
+            lineSeries.update({ time: Math.floor(Date.now() / 1000), value: data.current_price });
+
+            // Positions
+            const posUI = document.getElementById('active-trade-ui');
+            if (data.active_trade) {
+                const t = data.active_trade;
+                posUI.innerHTML = `
+                    <div class="glass w-full rounded-lg p-3 border-emerald-500/20">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-[10px] font-bold text-emerald-500">BUY ACTIVE</span>
+                            <span class="font-mono text-emerald-400 font-bold">$${t.profit.toFixed(2)}</span>
+                        </div>
+                        <div class="space-y-1 font-mono text-[9px] text-gray-400">
+                            <div class="flex justify-between"><span>ENTRY:</span> <span class="text-white">${t.entry_price}</span></div>
+                            <div class="flex justify-between"><span>VOLUME:</span> <span class="text-white">${t.volume}</span></div>
+                            <div class="flex justify-between"><span>TICKET:</span> <span class="text-white">${t.ticket}</span></div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                posUI.innerHTML = `<div class="opacity-30">NO ACTIVE EXPOSURE</div>`;
+            }
+
+            // History
+            const histList = document.getElementById('history-list');
+            if (data.history && data.history.length > 0) {
+                histList.innerHTML = data.history.map(tk => `
+                    <div class="flex justify-between border-b border-white/5 pb-1">
+                        <span class="text-gray-500">${tk.time}</span>
+                        <span class="text-gray-400">#${tk.ticket}</span>
+                        <span class="${tk.profit >= 0 ? 'text-emerald-500' : 'text-rose-500'} font-bold">${tk.profit >= 0 ? '+' : ''}${tk.profit.toFixed(2)}</span>
+                    </div>
+                `).join('');
+            }
+
+            // News overlay
+            const news = document.getElementById('news-overlay');
+            if (data.news && data.news.in_blackout) {
+                news.classList.remove('hidden');
+                document.getElementById('news-name').innerText = data.news.event;
+                document.getElementById('news-counter').innerText = `RESUMING IN ${Math.ceil(data.news.secs_remaining/60)} MIN`;
+            } else {
+                news.classList.add('hidden');
+            }
+
+            updateOrbVisuals(data.confidence_score, data.bot_status);
+            addLog(`[TELEMETRY] ${data.bot_status} | PX: ${data.current_price.toFixed(2)}`);
+        }
+
+        function addLog(msg) {
+            const consoleBox = document.getElementById('console');
+            const entry = document.createElement('div');
+            entry.innerText = msg;
+            consoleBox.appendChild(entry);
+            if (consoleBox.childNodes.length > 40) consoleBox.removeChild(consoleBox.firstChild);
+            consoleBox.scrollTop = consoleBox.scrollHeight;
+        }
+
+        setInterval(() => {
+            const now = new Date();
+            document.getElementById('clock').innerText = now.toISOString().split('T')[1].split('.')[0];
+        }, 1000);
+    </script>
+</body>
+</html>

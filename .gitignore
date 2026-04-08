@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.env
+
+# MT5 / Data
+*.csv
+*.log
+check_fill.py
+test_buy.py
+
+# IDEs
+.vscode/
+.idea/

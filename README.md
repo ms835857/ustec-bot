@@ -2,6 +2,9 @@
 
 An institutional-grade USTEC (Nasdaq 100) trading terminal featuring a professional Fintech dashboard, real-time VSA (Volume Spread Analysis), SMT Divergence tracking, and a bidirectional remote-control bridge.
 
+> [!IMPORTANT]
+> **Technical Deep Dive:** For a full breakdown of the institutional logic (ORB, AMD, SMT) and engineering architecture, view the [Institutional Portfolio Walkthrough](./walkthrough.md).
+
 ## 🚀 Features
 - **Neural Dashboard**: Real-time 3D telemetry with TradingView integration.
 - **Institutional Logic**: Built-in News Filter, AMD (Accumulation-Manipulation-Distribution) scanner, and Silver Bullet logic.

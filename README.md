@@ -69,3 +69,9 @@ The bot sends "High Conviction" trade alerts and news blackout warnings to Disco
 
 ## ⚠️ Disclaimer
 Trading involves significant risk. This bot is for educational and institutional research purposes. Always test on a Demo account before going live.
+
+## Project guide
+
+[Project brief](PRD.md) · [Run locally](docs/RUNBOOK.md) · [Architecture](docs/ARCHITECTURE.md) · [Review status](PROJECT_STATUS.md)
+
+![Review strategy → Inspect bridge → Read dashboard](docs/media/workflow.png)
